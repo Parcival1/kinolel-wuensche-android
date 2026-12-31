@@ -53,13 +53,13 @@ def lies(name):
 def bremse(kbit):
     """Leitung des Runners bremsen (die Bremse des Emulators lässt die ersten Megabyte ungebremst durch)"""
     netz = re.search(r'dev (\S+)', subprocess.run(['ip', 'route', 'show', 'default'], capture_output=True, text=True).stdout)[1]
-    subprocess.run(['sudo', 'tc', 'qdisc', 'del', 'dev', netz, 'ingress'], capture_output=True)
+    # eigener Filter (pref 7) an der Eingangsseite, die GitHub-Runner schon mitbringen; nur dieser wird wieder entfernt
+    subprocess.run(['sudo', 'tc', 'filter', 'del', 'dev', netz, 'ingress', 'pref', '7'], capture_output=True)
     if kbit:
-        for befehl in (f'qdisc add dev {netz} handle ffff: ingress',
-                       f'filter add dev {netz} parent ffff: protocol ip u32 match u32 0 0 police rate {kbit}kbit burst 100k drop flowid :1'):
-            e = subprocess.run(['sudo', 'tc', *befehl.split()], capture_output=True, text=True)
-            if e.returncode:
-                print('Bremse:', e.stderr.strip())
+        subprocess.run(['sudo', 'tc', 'qdisc', 'add', 'dev', netz, 'clsact'], capture_output=True)  # „gibt es schon“ ist in Ordnung
+        e = subprocess.run(['sudo', 'tc', *(f'filter add dev {netz} ingress pref 7 protocol ip u32 match u32 0 0 '
+                            f'police rate {kbit}kbit burst 100k drop').split()], capture_output=True, text=True)
+        print('Bremse:', e.stderr.strip() or f'{kbit} kbit/s an {netz}')
 
 
 def merke(name, ok, info=''):
@@ -96,11 +96,11 @@ try:
         bremse(TEMPO)
         merke('„Jetzt aktualisieren“ angetippt', tippe(xml, 'Jetzt aktualisieren|Update now|Frissítés most'))
         # Bildschirmfotos + Texterkennung: uiautomator liest nur ein ruhiges Bild, hier ändert sich die Zahl laufend
-        for n in range(6):
-            time.sleep(1.5)
+        for n in range(10):
+            time.sleep(0.5)
             bild(f'update-2-ladebalken-{n}')
         bremse(None)
-        staende = [m for m in (lies(f'update-2-ladebalken-{n}') for n in range(6)) if m]
+        staende = [m for m in (lies(f'update-2-ladebalken-{n}') for n in range(10)) if m]
         werte = [int(m[1]) * 10 + int(m[2]) for m in staende]
         merke('Megabyte neben dem Balken', werte, [m[0] for m in staende])
         merke('Anzeige zählt hoch', len(set(werte)) > 1 and werte == sorted(werte))
