@@ -1,6 +1,18 @@
 {
   "versionen": [
     {
+      "version": "1.5",
+      "de": [
+        "Beim Aktualisieren siehst du jetzt, wie viel Megabyte schon geladen sind."
+      ],
+      "hu": [
+        "Frissítéskor mostantól látod, hány megabájt töltődött már le."
+      ],
+      "en": [
+        "While updating, you can now see how many megabytes have been downloaded."
+      ]
+    },
+    {
       "version": "1.4",
       "de": [
         "„Auf KinoLel abspielen“ öffnet den Titel jetzt direkt in der KinoLel-App – wenn sie installiert ist, sonst wie bisher im Browser."

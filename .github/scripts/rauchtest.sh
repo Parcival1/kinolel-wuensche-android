@@ -167,6 +167,9 @@ if [ -n "$TEST_APK" ]; then
   adb shell cmd statusbar collapse
   adb shell run-as "$TP" rm -f files/test_anfragen.json
   adb shell am force-stop "$TP"
+  # Lel 31.12.: Ladebalken mit „1,2 MB von 3,3 MB“
+  adb uninstall "$TP"
+  python3 .github/scripts/update_test.py "$TEST_APK" "$TP" de.kinolel.wuensche.MainActivity 800 rauchtest | tee -a rauchtest/info.txt
 else
   echo "BENACHRICHTIGUNG FEHLT: keine Test-APK" | tee -a rauchtest/benachrichtigungen.txt
 fi

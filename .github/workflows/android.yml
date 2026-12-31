@@ -65,6 +65,8 @@ jobs:
 
       # Debug-Version (eigenes Paket de.kinolel.wuensche.debug) nur für den Benachrichtigungs-Test im Emulator
       - name: Test-APK (Debug) für den Benachrichtigungs-Test
+        env:
+          APP_VERSION: "0.1" # findet damit das veröffentlichte Update (Update-Test am Ende von rauchtest.sh)
         run: ./gradlew --no-daemon assembleDebug
       - uses: actions/upload-artifact@v7
         with:

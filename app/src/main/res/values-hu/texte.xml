@@ -10,6 +10,8 @@
     <string name="update_jetzt">Frissítés most</string>
     <string name="update_spaeter">Később</string>
     <string name="update_laedt">Frissítés letöltése …</string>
+    <string name="update_menge">%1$.1f MB / %2$.1f MB</string>
+    <string name="update_menge_ohne">%1$.1f MB letöltve</string>
     <string name="update_fehler">A frissítést nem sikerült letölteni.</string>
     <string name="update_erlaubnis_titel">Engedély a frissítésekhez</string>
     <string name="update_erlaubnis_text">Ahhoz, hogy a(z) %1$s frissíteni tudja magát, egyszer engedélyezni kell az „Ismeretlen alkalmazások telepítése” beállítást. Kapcsold be a következő oldalon, majd térj vissza – a frissítés automatikusan folytatódik.</string>

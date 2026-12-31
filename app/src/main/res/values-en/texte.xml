@@ -11,6 +11,8 @@
     <string name="update_jetzt">Update now</string>
     <string name="update_spaeter">Later</string>
     <string name="update_laedt">Downloading update …</string>
+    <string name="update_menge">%1$.1f MB of %2$.1f MB</string>
+    <string name="update_menge_ohne">%1$.1f MB downloaded</string>
     <string name="update_fehler">The update could not be downloaded.</string>
     <string name="update_erlaubnis_titel">Permission for updates</string>
     <string name="update_erlaubnis_text">To update itself, %1$s needs the permission “Install unknown apps” once. Turn it on on the next screen and come back – the update then continues automatically.</string>

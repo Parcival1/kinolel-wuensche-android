@@ -1,12 +1,14 @@
 package de.kinolel.wuensche
 
 import android.content.Context
-import android.util.Log
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
+import android.view.Gravity
+import android.widget.LinearLayout
 import android.widget.ProgressBar
+import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
@@ -15,7 +17,6 @@ import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.net.HttpURLConnection
@@ -24,8 +25,7 @@ import java.net.URL
 /**
  * KinoLel Wünsche: Auto-Update (wie in der KinoLel-App, Lel 16.10.).
  *
- * Bei jedem Öffnen/Zurückkehren (Lel 22.10.2026) die Versionsliste auf kinolel.de abfragen (sonst GitHub-Releases von
- * [BuildConfig.UPDATE_REPO]). Gibt es eine neuere
+ * Bei jedem Öffnen/Zurückkehren (Lel 22.10.2026) die Versionsliste auf kinolel.de abfragen. Gibt es eine neuere
  * Version, fragt ein Dialog nach; „Jetzt aktualisieren“ lädt die APK und öffnet den Installationsdialog von Android.
  * Fehlt die Erlaubnis „Unbekannte Apps installieren“, wird sie erklärt und die passende Einstellungsseite geöffnet;
  * danach geht es in [fortsetzen] (onResume) automatisch weiter. Die APK ist mit demselben Schlüssel signiert,
@@ -93,19 +93,13 @@ object Aktualisierung {
         }
     }
 
-    /** Erst die Liste auf kinolel.de; nur wenn sie nicht erreichbar ist, GitHub (ohne Anmeldung nur 60 Anfragen/Std. je Anschluss) */
-    private fun suchen(): Neu? = try {
-        ausListe()
-    } catch (e: Exception) {
-        Log.i("KinoLelWuensche", "Update: Liste nicht erreichbar (${e.message}), frage GitHub")
-        ausGithub()
-    }
+    /** Liste und Datei kommen beide von kinolel.de (Lel 30.12.2026: „… von Kinolel.de und nicht von github“) */
+    private fun suchen(): Neu? = ausListe()
 
-    private fun lese(adresse: String, accept: String? = null): String {
+    private fun lese(adresse: String): String {
         val verbindung = URL(adresse).openConnection() as HttpURLConnection
         verbindung.useCaches = false
         verbindung.setRequestProperty("User-Agent", "${BuildConfig.APP_NAME}-Android/${BuildConfig.VERSION_NAME}")
-        accept?.let { verbindung.setRequestProperty("Accept", it) }
         verbindung.connectTimeout = 15_000
         verbindung.readTimeout = 15_000
         return verbindung.inputStream.bufferedReader().use { it.readText() }
@@ -116,27 +110,6 @@ object Aktualisierung {
         val v = version(eintrag.getString("version"))
         if (vergleiche(v, version(BuildConfig.VERSION_NAME)) <= 0) return null
         return Neu(v.joinToString("."), eintrag.getString("url"))
-    }
-
-    private fun ausGithub(): Neu? {
-        val releases = JSONArray(lese("https://api.github.com/repos/${BuildConfig.UPDATE_REPO}/releases?per_page=10", "application/vnd.github+json"))
-        var besteVersion = version(BuildConfig.VERSION_NAME)
-        var beste: Neu? = null
-        for (i in 0 until releases.length()) {
-            val release = releases.getJSONObject(i)
-            if (release.optBoolean("draft")) continue
-            val v = version(release.optString("tag_name"))
-            if (vergleiche(v, besteVersion) <= 0) continue
-            val anhaenge = release.optJSONArray("assets") ?: continue
-            for (k in 0 until anhaenge.length()) {
-                val anhang = anhaenge.getJSONObject(k)
-                if (anhang.optString("name").endsWith(".apk")) {
-                    beste = Neu(v.joinToString("."), anhang.optString("browser_download_url"))
-                    besteVersion = v
-                }
-            }
-        }
-        return beste
     }
 
     private fun version(text: String): List<Int> =
@@ -151,13 +124,29 @@ object Aktualisierung {
     }
 
     private fun laden(activity: AppCompatActivity, neu: Neu) {
-        val fortschritt = ProgressBar(activity, null, android.R.attr.progressBarStyleHorizontal).apply {
-            max = 100
-            setPadding(64, 32, 64, 16)
+        // Balken und darunter „12,3 MB von 31,6 MB“ (Lel 31.12.2026); Zahlen in der Schreibweise der KinoLel-Sprache
+        val texte = activity.inKinoLelSprache
+        val bau = AlertDialog.Builder(texte)
+        val dichte = activity.resources.displayMetrics.density
+        val fortschritt = ProgressBar(bau.context, null, android.R.attr.progressBarStyleHorizontal).apply { max = 100 }
+        val menge = TextView(bau.context).apply {
+            textSize = 15f
+            gravity = Gravity.END
         }
-        val dialog = AlertDialog.Builder(activity.inKinoLelSprache)
+        val inhalt = LinearLayout(bau.context).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding((24 * dichte).toInt(), (16 * dichte).toInt(), (24 * dichte).toInt(), (20 * dichte).toInt())
+            addView(fortschritt, LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+            addView(menge, LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+        }
+        fun zeige(gelesen: Long, gesamt: Long) {
+            if (gesamt > 0) fortschritt.progress = (gelesen * 100 / gesamt).toInt()
+            menge.text = if (gesamt > 0) texte.getString(R.string.update_menge, gelesen / 1e6, gesamt / 1e6)
+                else texte.getString(R.string.update_menge_ohne, gelesen / 1e6)
+        }
+        val dialog = bau
             .setTitle(R.string.update_laedt)
-            .setView(fortschritt)
+            .setView(inhalt)
             .setCancelable(false)
             .show()
         activity.lifecycleScope.launch {
@@ -171,17 +160,25 @@ object Aktualisierung {
                     val verbindung = URL(neu.url).openConnection() as HttpURLConnection
                     verbindung.instanceFollowRedirects = true
                     verbindung.setRequestProperty("User-Agent", "${BuildConfig.APP_NAME}-Android/${BuildConfig.VERSION_NAME}")
-                    val gesamt = verbindung.contentLengthLong
+                    // unkomprimiert, sonst fehlt die Gesamtgröße
+                    verbindung.setRequestProperty("Accept-Encoding", "identity")
+                    val gesamt = verbindung.getHeaderField("Content-Length")?.toLongOrNull() ?: 0L
                     verbindung.inputStream.use { eingang ->
                         ziel.outputStream().use { ausgang ->
                             val puffer = ByteArray(64 * 1024)
                             var gelesen = 0L
+                            var gezeigt = -1L
                             while (true) {
                                 val n = eingang.read(puffer)
                                 if (n < 0) break
                                 ausgang.write(puffer, 0, n)
                                 gelesen += n
-                                if (gesamt > 0) activity.runOnUiThread { fortschritt.progress = (gelesen * 100 / gesamt).toInt() }
+                                // nur neu zeichnen, wenn sich die Anzeige (0,1 MB) ändert
+                                if (gelesen / 100_000 != gezeigt || gelesen == gesamt) {
+                                    gezeigt = gelesen / 100_000
+                                    val stand = gelesen
+                                    activity.runOnUiThread { zeige(stand, gesamt) }
+                                }
                             }
                         }
                     }
