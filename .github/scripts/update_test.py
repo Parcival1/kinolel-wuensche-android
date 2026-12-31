@@ -77,11 +77,12 @@ try:
         for b in (('speed', f'{TEMPO}:{TEMPO}'), ('delay', 'none')):
             adb('emu', 'network', *b)
         merke('„Jetzt aktualisieren“ angetippt', tippe(ui(), 'Jetzt aktualisieren|Update now|Frissítés most'))
-        staende, ende = [], time.time() + 25
+        # Langsam genug, dass sich die Zahl nur etwa alle 2 s ändert: uiautomator liest nur ein ruhiges Bild
+        time.sleep(4)
+        bild('update-2-ladebalken')
+        staende, ende = [], time.time() + 45
         while time.time() < ende and len(set(staende)) < 3:
             staende += [m[0] for m in map(MENGE.fullmatch, texte(ui())) if m]
-            if len(staende) == 1:
-                bild('update-2-ladebalken')
         werte = [int(m[1]) * 10 + int(m[2]) for m in map(MENGE.fullmatch, staende)]
         merke('Megabyte neben dem Balken', werte, staende)
         merke('Anzeige zählt hoch', len(set(werte)) > 1 and werte == sorted(werte))
