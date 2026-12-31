@@ -12,7 +12,7 @@ import time
 
 APK, PAKET, ACTIVITY, TEMPO, AUS = sys.argv[1:6]
 os.makedirs(AUS, exist_ok=True)
-MENGE = re.compile(r'(\d+)[.,](\d) MB (?:von|of|/) (\d+)[.,](\d) MB')
+MENGE = re.compile(r'(\d+)[.,](\d)\s*MB\s*(?:von|of|/)\s*(\d+)[.,](\d)\s*MB')
 fehler = []
 
 
@@ -42,6 +42,24 @@ def tippe(xml, muster):
 def bild(name):
     with open(os.path.join(AUS, name + '.png'), 'wb') as f:
         f.write(subprocess.run(['adb', 'exec-out', 'screencap', '-p'], capture_output=True).stdout)
+
+
+def lies(name):
+    """Menge per Texterkennung aus einem Bildschirmfoto"""
+    text = subprocess.run(['tesseract', os.path.join(AUS, name + '.png'), '-', '--psm', '11'], capture_output=True, text=True).stdout
+    return MENGE.search(text)
+
+
+def bremse(kbit):
+    """Leitung des Runners bremsen (die Bremse des Emulators lässt die ersten Megabyte ungebremst durch)"""
+    netz = re.search(r'dev (\S+)', subprocess.run(['ip', 'route', 'show', 'default'], capture_output=True, text=True).stdout)[1]
+    subprocess.run(['sudo', 'tc', 'qdisc', 'del', 'dev', netz, 'ingress'], capture_output=True)
+    if kbit:
+        for befehl in (f'qdisc add dev {netz} handle ffff: ingress',
+                       f'filter add dev {netz} parent ffff: protocol ip u32 match u32 0 0 police rate {kbit}kbit burst 100k drop flowid :1'):
+            e = subprocess.run(['sudo', 'tc', *befehl.split()], capture_output=True, text=True)
+            if e.returncode:
+                print('Bremse:', e.stderr.strip())
 
 
 def merke(name, ok, info=''):
@@ -74,24 +92,23 @@ try:
     bild('update-1-hinweis')
     if merke('Hinweis auf neue Version', xml):
         time.sleep(8)  # die Seite dahinter soll fertig sein, bevor das Netz gebremst wird
-        for b in (('speed', f'{TEMPO}:{TEMPO}'), ('delay', 'none')):
-            adb('emu', 'network', *b)
-        merke('„Jetzt aktualisieren“ angetippt', tippe(ui(), 'Jetzt aktualisieren|Update now|Frissítés most'))
-        # Langsam genug, dass sich die Zahl nur etwa alle 2 s ändert: uiautomator liest nur ein ruhiges Bild
-        time.sleep(4)
-        bild('update-2-ladebalken')
-        staende, ende = [], time.time() + 45
-        while time.time() < ende and len(set(staende)) < 3:
-            staende += [m[0] for m in map(MENGE.fullmatch, texte(ui())) if m]
-        werte = [int(m[1]) * 10 + int(m[2]) for m in map(MENGE.fullmatch, staende)]
-        merke('Megabyte neben dem Balken', werte, staende)
+        xml = ui()
+        bremse(TEMPO)
+        merke('„Jetzt aktualisieren“ angetippt', tippe(xml, 'Jetzt aktualisieren|Update now|Frissítés most'))
+        # Bildschirmfotos + Texterkennung: uiautomator liest nur ein ruhiges Bild, hier ändert sich die Zahl laufend
+        for n in range(6):
+            time.sleep(1.5)
+            bild(f'update-2-ladebalken-{n}')
+        bremse(None)
+        staende = [m for m in (lies(f'update-2-ladebalken-{n}') for n in range(6)) if m]
+        werte = [int(m[1]) * 10 + int(m[2]) for m in staende]
+        merke('Megabyte neben dem Balken', werte, [m[0] for m in staende])
         merke('Anzeige zählt hoch', len(set(werte)) > 1 and werte == sorted(werte))
-        adb('emu', 'network', 'speed', 'full')
         xml = warte(r'Erlaubnis für Updates|Permission for updates|Engedély a frissítésekhez', 120)
         bild('update-3-geladen')
         merke('fertig geladen, Installation kann beginnen', xml)
 finally:
-    adb('emu', 'network', 'speed', 'full')
+    bremse(None)
 absturz = [z for z in adb('logcat', '-d', '-b', 'crash').splitlines() if f'Process: {PAKET}' in z]
 merke('ohne Absturz', not absturz, absturz[:2])
 sys.exit(1 if fehler else 0)
